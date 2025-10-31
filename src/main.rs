@@ -1,9 +1,9 @@
+use chrono::{DateTime, Utc};
 use eframe::egui;
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
-use serde_json::Value;
-use chrono::{DateTime, Utc};
 
 mod media;
 
@@ -109,12 +109,13 @@ impl eframe::App for MetadataApp {
             ui.add_space(20.0);
 
             ui.horizontal(|ui| {
-                let can_process = self.input_dir.is_some() 
-                && self.output_dir.is_some() 
-                && !self.is_processing;
+                let can_process =
+                    self.input_dir.is_some() && self.output_dir.is_some() && !self.is_processing;
 
-                if ui.add_enabled(can_process, egui::Button::new("Process Media"))
-                    .clicked() {
+                if ui
+                    .add_enabled(can_process, egui::Button::new("Process Media"))
+                    .clicked()
+                {
                     self.start_processing();
                 }
 
@@ -175,15 +176,16 @@ impl MetadataApp {
     }
 }
 
-fn process_photos(
-    input_dir: PathBuf,
-    output_dir: PathBuf,
-    sender: mpsc::Sender<ProcessMessage>,
-) {
-    let _ = sender.send(ProcessMessage::Status("🔍 Scanning directories...".to_string()));
+fn process_photos(input_dir: PathBuf, output_dir: PathBuf, sender: mpsc::Sender<ProcessMessage>) {
+    let _ = sender.send(ProcessMessage::Status(
+        "🔍 Scanning directories...".to_string(),
+    ));
 
     if let Err(e) = std::fs::create_dir_all(&output_dir) {
-        let _ = sender.send(ProcessMessage::Error(format!("Could not create output directory: {}", e)));
+        let _ = sender.send(ProcessMessage::Error(format!(
+            "Could not create output directory: {}",
+            e
+        )));
         return;
     }
 
@@ -207,7 +209,10 @@ fn process_photos(
     }
 
     let total_files = json_files.len();
-    let _ = sender.send(ProcessMessage::Status(format!("📊 Found {} JSON files to process", total_files)));
+    let _ = sender.send(ProcessMessage::Status(format!(
+        "📊 Found {} JSON files to process",
+        total_files
+    )));
 
     let mut processed_count = 0;
     let mut error_count = 0;
@@ -224,8 +229,12 @@ fn process_photos(
             Err(e) => {
                 error_count += 1;
                 let _ = sender.send(ProcessMessage::FileProcessed(
-                    format!("{}: {}", json_file.file_name().unwrap_or_default().to_string_lossy(), e),
-                    false
+                    format!(
+                        "{}: {}",
+                        json_file.file_name().unwrap_or_default().to_string_lossy(),
+                        e
+                    ),
+                    false,
                 ));
             }
         }
@@ -240,38 +249,44 @@ fn process_single_file(
     input_dir: &PathBuf,
     output_dir: &PathBuf,
 ) -> Result<String, String> {
-    let json_string = std::fs::read_to_string(json_file)
-        .map_err(|e| format!("Error reading JSON: {}", e))?;
+    let json_string =
+        std::fs::read_to_string(json_file).map_err(|e| format!("Error reading JSON: {}", e))?;
 
-    let json_data: Value = serde_json::from_str(&json_string)
-        .map_err(|e| format!("Error parsing JSON: {}", e))?;
+    let json_data: Value =
+        serde_json::from_str(&json_string).map_err(|e| format!("Error parsing JSON: {}", e))?;
 
-    let media_name = json_data["title"].as_str()
+    let media_name = json_data["title"]
+        .as_str()
         .ok_or("No title found in JSON")?;
 
-    let latitude = json_data["geoData"]["latitude"].as_f64()
+    let latitude = json_data["geoData"]["latitude"]
+        .as_f64()
         .ok_or("No latitude found in JSON")?;
 
-    let longitude = json_data["geoData"]["longitude"].as_f64()
+    let longitude = json_data["geoData"]["longitude"]
+        .as_f64()
         .ok_or("No longitude found in JSON")?;
 
     let altitude = json_data["geoData"]["altitude"].as_f64().unwrap_or(0.0);
 
-    let timestamp_str = json_data["photoTakenTime"]["timestamp"].as_str()
+    let timestamp_str = json_data["photoTakenTime"]["timestamp"]
+        .as_str()
         .ok_or("No timestamp found in JSON")?;
 
-    let timestamp: i64 = timestamp_str.parse()
+    let timestamp: i64 = timestamp_str
+        .parse()
         .map_err(|_| "Invalid timestamp format")?;
 
-    let datetime = DateTime::<Utc>::from_timestamp(timestamp, 0)
-        .ok_or("Invalid timestamp value")?;
+    let datetime =
+        DateTime::<Utc>::from_timestamp(timestamp, 0).ok_or("Invalid timestamp value")?;
 
     let image_path = json_file.parent().unwrap().join(media_name);
     if !image_path.exists() {
         return Err("Image file not found".to_string());
     }
 
-    let relative_path = image_path.strip_prefix(input_dir)
+    let relative_path = image_path
+        .strip_prefix(input_dir)
         .map_err(|_| "Could not determine relative path")?;
     let output_path = output_dir.join(relative_path);
 
@@ -284,11 +299,25 @@ fn process_single_file(
     let output_path_str = output_path.to_string_lossy();
 
     if media_name.to_lowercase().ends_with(".jpg") || media_name.to_lowercase().ends_with(".jpeg") {
-        media::update_jpeg_metadata(&image_path_str, Some(&output_path_str), latitude, longitude, altitude, datetime)
-            .map_err(|e| format!("JPEG processing error: {}", e))?;
+        media::update_jpeg_metadata(
+            &image_path_str,
+            Some(&output_path_str),
+            latitude,
+            longitude,
+            altitude,
+            datetime,
+        )
+        .map_err(|e| format!("JPEG processing error: {}", e))?;
     } else if media_name.to_lowercase().ends_with(".png") {
-        media::update_png_metadata(&image_path_str, Some(&output_path_str), latitude, longitude, altitude, datetime)
-            .map_err(|e| format!("PNG processing error: {}", e))?;
+        media::update_png_metadata(
+            &image_path_str,
+            Some(&output_path_str),
+            latitude,
+            longitude,
+            altitude,
+            datetime,
+        )
+        .map_err(|e| format!("PNG processing error: {}", e))?;
     } else {
         return Err("Unsupported file format".to_string());
     }
